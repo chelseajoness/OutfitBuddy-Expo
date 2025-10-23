@@ -165,7 +165,7 @@ export default function ChatScreen() {
           id => id !== auth.currentUser.uid
         );
 
-        // Fetch last message
+        
         const messagesQuery = firestoreQuery(
           collection(db, 'chats', doc.id, 'messages'),
           orderBy('timestamp', 'desc'),
@@ -174,7 +174,7 @@ export default function ChatScreen() {
         const messageSnapshot = await getDocs(messagesQuery);
         const lastMessage = messageSnapshot.docs[0]?.data() || null;
 
-        // Fetch other participants' data
+        
         const participantPromises = otherParticipants.map(async (userId) => {
           const userDoc = await getDoc(doc(db, 'users', userId));
           return { id: userId, ...userDoc.data() };
@@ -253,15 +253,15 @@ export default function ChatScreen() {
 
       const chatRef = await addDoc(collection(db, 'chats'), chatData);
       
-      // Add to recent searches
+      
       addToRecentSearches(selectedUsers);
       
-      // Reset and close modal
+      
       setSelectedUsers([]);
       setChatName('');
       setModalVisible(false);
       
-      // Navigate to new chat
+      
       navigation.navigate('ChatDetail', { chatId: chatRef.id });
     } catch (error) {
       console.error('Error creating chat:', error);
@@ -332,7 +332,7 @@ export default function ChatScreen() {
         timestamp: serverTimestamp()
       });
       
-      // Refresh recent searches
+      
       await loadRecentSearches();
     } catch (error) {
       console.error('Error adding to recent searches:', error);
@@ -363,10 +363,10 @@ export default function ChatScreen() {
 
   const handleUserSelect = async (user) => {
     try {
-      // Add to recent searches
+      
       await addToRecentSearches(user);
       
-      // Check if chat exists
+      
       const existingChat = chats.find(chat => 
         chat.participants.length === 2 && 
         chat.participants.some(p => p.id === user.id)
@@ -378,7 +378,7 @@ export default function ChatScreen() {
           chatName: user.username,
         });
       } else {
-        // Create new chat
+        
         const chatRef = await createNewChat([user]);
         navigation.navigate('ChatRoom', {
           chatId: chatRef.id,
@@ -578,7 +578,7 @@ const styles = StyleSheet.create({
     color: '#666',
     fontSize: 12,
   },
-  // Add more styles as needed
+  
 
   modalContainer: {
     flex: 1,
@@ -780,14 +780,14 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)', // Semi-transparent background
+    backgroundColor: 'rgba(0, 0, 0, 0.5)', 
   },
   modalContent: {
     flex: 1,
     backgroundColor: '#000',
     borderTopLeftRadius: 15,
     borderTopRightRadius: 15,
-    marginTop: 50, // Space from top
+    marginTop: 50, 
   },
   modalHeader: {
     flexDirection: 'row',
@@ -868,9 +868,9 @@ const formatTimestamp = (timestamp) => {
   const now = new Date();
   const diff = now - date;
   
-  if (diff < 86400000) { // Less than 24 hours
+  if (diff < 86400000) { 
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } else if (diff < 604800000) { // Less than 7 days
+  } else if (diff < 604800000) { 
     return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getDay()];
   } else {
     return date.toLocaleDateString();

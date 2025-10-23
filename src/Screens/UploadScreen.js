@@ -105,7 +105,6 @@ export default function UploadScreen({ navigation }) {
     newImages.splice(toIndex, 0, movedImage);
     setImages(newImages);
     
-    // Update current image index if needed
     if (currentImageIndex === fromIndex) {
       setCurrentImageIndex(toIndex);
     } else if (currentImageIndex > fromIndex && currentImageIndex <= toIndex) {
@@ -119,7 +118,6 @@ export default function UploadScreen({ navigation }) {
     const newImages = images.filter((_, i) => i !== index);
     setImages(newImages);
     
-    // Adjust current image index
     if (newImages.length === 0) {
       setCurrentImageIndex(0);
     } else if (currentImageIndex >= newImages.length) {
@@ -139,14 +137,11 @@ export default function UploadScreen({ navigation }) {
     }
   };
 
-  // Clear screen when it loses focus (user navigates away)
   useFocusEffect(
     React.useCallback(() => {
-      // This runs when the screen comes into focus
-      // We don't clear here, just when leaving
+
       
       return () => {
-        // This runs when the screen loses focus (user navigates away)
         clearScreen();
       };
     }, [])
@@ -158,9 +153,9 @@ export default function UploadScreen({ navigation }) {
       let result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsMultipleSelection: true,
-        aspect: [9, 16], // Match the post aspect ratio (portrait)
+        aspect: [9, 16], 
         quality: 1,
-        allowsEditing: false, // Disable editing for multiple selection
+        allowsEditing: false, 
       });
 
       if (!result.canceled) {
@@ -193,7 +188,6 @@ export default function UploadScreen({ navigation }) {
       return;
     }
 
-    // Check if user is authenticated
     if (!auth.currentUser) {
       Alert.alert('Error', 'You must be logged in to upload posts');
       return;
@@ -219,7 +213,6 @@ export default function UploadScreen({ navigation }) {
         location: location.trim() || null
       });
 
-      // Update user's posts array
       await updateDoc(doc(db, 'users', auth.currentUser.uid), {
         posts: arrayUnion(postDoc.id)
       });
@@ -356,7 +349,6 @@ export default function UploadScreen({ navigation }) {
         return;
       }
 
-      // Show cropping options
       Alert.alert(
         'Crop Image',
         'Choose cropping option:',
@@ -394,32 +386,26 @@ export default function UploadScreen({ navigation }) {
       const currentImageUri = images[currentImageIndex];
       if (!currentImageUri) return;
 
-      // Get image info first
       const imageInfo = await ImageManipulator.manipulateAsync(
         currentImageUri,
         [],
         { format: ImageManipulator.SaveFormat.JPEG, compress: 1 }
       );
 
-      // Calculate crop dimensions to maintain aspect ratio
       const { width, height } = imageInfo;
       let cropWidth, cropHeight, cropX, cropY;
 
       if (width / height > widthRatio / heightRatio) {
-        // Image is wider than target ratio, crop width
         cropHeight = height;
         cropWidth = (height * widthRatio) / heightRatio;
         cropX = (width - cropWidth) / 2;
         cropY = 0;
       } else {
-        // Image is taller than target ratio, crop height
         cropWidth = width;
         cropHeight = (width * heightRatio) / widthRatio;
         cropX = 0;
         cropY = (height - cropHeight) / 2;
       }
-
-      // Perform the crop
       const croppedImage = await ImageManipulator.manipulateAsync(
         currentImageUri,
         [
@@ -438,7 +424,6 @@ export default function UploadScreen({ navigation }) {
         }
       );
 
-      // Update the image in the array
       const newImages = [...images];
       newImages[currentImageIndex] = croppedImage.uri;
       setImages(newImages);
@@ -459,11 +444,10 @@ export default function UploadScreen({ navigation }) {
       const currentImageUri = images[currentImageIndex];
       if (!currentImageUri) return;
 
-      // For free crop, we'll use ImagePicker with editing enabled
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
-        aspect: undefined, // Allow free aspect ratio
+        aspect: undefined, 
         quality: 1,
         base64: false,
       });
@@ -473,7 +457,6 @@ export default function UploadScreen({ navigation }) {
         newImages[currentImageIndex] = result.assets[0].uri;
         setImages(newImages);
         
-        // Update dimensions if available
         if (result.assets[0].width && result.assets[0].height) {
           setImageDimensions({
             width: result.assets[0].width,
@@ -496,7 +479,7 @@ export default function UploadScreen({ navigation }) {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
-        aspect: [9, 16], // Match the post aspect ratio (portrait)
+        aspect: [9, 16], 
         quality: 1,
         base64: false,
       });
@@ -506,7 +489,6 @@ export default function UploadScreen({ navigation }) {
         newImages[imageIndex] = result.assets[0].uri;
         setImages(newImages);
         
-        // Update current image index if editing the currently viewed image
         if (imageIndex === currentImageIndex) {
           setImageDimensions({
             width: result.assets[0].width,
@@ -678,8 +660,6 @@ export default function UploadScreen({ navigation }) {
               <EditingTools
                 onFilterChange={async (filterName) => {
                   setCurrentFilter(filterName);
-                  // Note: Filter functionality would need react-native-image-manipulator
-                  // For now, just update the filter state
                 }}
                 onCropPress={cropImage}
               />

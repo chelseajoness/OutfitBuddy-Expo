@@ -17,10 +17,10 @@ const ProfileScreen = () => {
     let profileUnsubscribe = null;
     let postsUnsubscribe = null;
 
-    // Listen for authentication state changes
-    const authUnsubscribe = auth.onAuthStateChanged(async (user) => {
+\    const authUnsubscribe = auth.onAuthStateChanged(async (user) => {
       if (user) {
         console.log('User authenticated:', user.uid);
+        setLoading(true);
         try {
           profileUnsubscribe = await loadUserProfile();
           postsUnsubscribe = await loadUserPosts();
@@ -36,28 +36,22 @@ const ProfileScreen = () => {
       }
     });
 
-    // Add a timeout to prevent infinite loading
-    const loadingTimeout = setTimeout(() => {
-      if (loading) {
-        console.log('Loading timeout reached, setting loading to false');
-        setLoading(false);
-      }
-    }, 10000); // 10 second timeout
-
     return () => {
       authUnsubscribe();
       if (profileUnsubscribe) profileUnsubscribe();
       if (postsUnsubscribe) postsUnsubscribe();
-      clearTimeout(loadingTimeout);
     };
-  }, [loading]);
+  }, 
+  []);
 
-  // Refresh data when screen comes into focus
+  
   useFocusEffect(
     useCallback(() => {
       console.log('ProfileScreen focused, refreshing data...');
-      loadUserProfile();
-      loadUserPosts();
+      if (auth.currentUser) {
+        loadUserProfile();
+        loadUserPosts();
+      }
     }, [])
   );
 
@@ -65,15 +59,15 @@ const ProfileScreen = () => {
     console.log('Manual refresh triggered...');
     setRefreshing(true);
     try {
-      // Force reload both profile and posts
+      
       const profileUnsub = await loadUserProfile();
       const postsUnsub = await loadUserPosts();
       
-      // Clean up the temporary listeners
+      
       if (profileUnsub) profileUnsub();
       if (postsUnsub) postsUnsub();
       
-      // Wait a bit for the refresh to complete
+      
       setTimeout(() => {
         setRefreshing(false);
       }, 1000);
@@ -92,16 +86,17 @@ const ProfileScreen = () => {
         return;
       }
 
-      // Set up real-time listener for user profile
+      
       const userDocRef = doc(db, 'users', currentUser.uid);
       const unsubscribe = onSnapshot(userDocRef, (doc) => {
         if (doc.exists()) {
           const userData = doc.data();
           console.log('User profile updated in real-time:', userData);
           setUser(userData);
+          setLoading(false); 
         } else {
           console.log('User document not found, creating default profile');
-          // Create default user profile if document doesn't exist
+          
           const defaultUserData = {
             uid: currentUser.uid,
             email: currentUser.email,
@@ -117,23 +112,30 @@ const ProfileScreen = () => {
             updatedAt: serverTimestamp()
           };
           
-          // Actually create the document in Firestore
+          
           try {
             setDoc(userDocRef, defaultUserData);
             console.log('Default user profile created in Firestore');
             setUser(defaultUserData);
+            setLoading(false); 
           } catch (error) {
             console.error('Error creating default profile:', error);
-            // Fallback to local state if Firestore creation fails
+            
             setUser(defaultUserData);
+            setLoading(false); 
           }
         }
       }, (error) => {
-        console.error('Error listening to user profile:', error);
-        setLoading(false);
+        if (error.code === 'permission-denied') {
+          console.log('Permission denied for user profile - user may have signed out');
+          setUser(null);
+          setLoading(false);
+        } else {
+          console.error('Error listening to user profile:', error);
+          setLoading(false);
+        }
       });
 
-      // Store unsubscribe function for cleanup
       return unsubscribe;
     } catch (error) {
       console.error('Error loading user profile:', error);
@@ -152,7 +154,6 @@ const ProfileScreen = () => {
 
       console.log('Loading posts for user:', currentUser.uid);
       
-      // Set up real-time listener for user posts
       const postsQuery = query(
         collection(db, 'posts'),
         where('userId', '==', currentUser.uid),
@@ -170,26 +171,9 @@ const ProfileScreen = () => {
       }, (error) => {
         console.error('Error listening to posts:', error);
         
-        // If there's a permission error, try a different approach
         if (error.code === 'permission-denied') {
-          console.log('Permission denied, trying to query without orderBy...');
-          const simpleQuery = query(
-            collection(db, 'posts'),
-            where('userId', '==', currentUser.uid)
-          );
-          
-          onSnapshot(simpleQuery, (simpleSnapshot) => {
-            const simplePostsData = simpleSnapshot.docs.map(doc => ({
-              id: doc.id,
-              ...doc.data()
-            }));
-            
-            console.log('Simple query successful, posts found:', simplePostsData.length);
-            setPosts(simplePostsData);
-          }, (simpleError) => {
-            console.error('Simple query also failed:', simpleError);
-            setPosts([]);
-          });
+          console.log('Permission denied for posts - user may have signed out');
+          setPosts([]);
         } else {
           setPosts([]);
         }
@@ -231,7 +215,6 @@ const ProfileScreen = () => {
   };
 
   const handlePosts = () => {
-    // Navigate to dedicated posts screen
     navigation.navigate('UserPosts', { userId: auth.currentUser.uid, username: user?.username || 'User' });
   };
 
@@ -437,7 +420,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(188, 143, 143, 0.3)',
   },
   headerSpacer: {
-    width: 44, // Same width as the settings button for perfect centering
+    width: 44, 
   },
   headerIcon: {
     fontSize: 24,
@@ -550,9 +533,11 @@ const styles = StyleSheet.create({
   tab: {
     flex: 1,
     marginHorizontal: 5,
+    borderRadius: 20,
   },
   activeTab: {
     backgroundColor: '#BC8F8F',
+    borderRadius: 20,
   },
   tabOverlay: {
     paddingVertical: 12,
@@ -563,6 +548,7 @@ const styles = StyleSheet.create({
   },
   activeTabOverlay: {
     backgroundColor: '#BC8F8F',
+    borderRadius: 20,
   },
   tabText: {
     color: '#fff',

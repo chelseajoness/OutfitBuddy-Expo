@@ -22,7 +22,7 @@ import {
   doc,
   writeBatch,
 } from 'firebase/firestore';
-import { Ionicons, Feather, AntDesign } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
 export default function NotificationsScreen() {
@@ -60,7 +60,6 @@ export default function NotificationsScreen() {
       setNotifications(notificationsList);
       setLoading(false);
 
-      // Mark all unread notifications as read
       const batch = writeBatch(db);
       snapshot.docs.forEach(doc => {
         if (!doc.data().read) {
@@ -85,20 +84,16 @@ export default function NotificationsScreen() {
     return date.toLocaleDateString();
   };
 
-  const getNotificationIcon = (type) => {
-    switch (type) {
-      case 'like':
-        return <Ionicons name="heart" size={24} color="#BC8F8F" />;
-      case 'dislike':
-        return <Ionicons name="thumbs-down" size={24} color="#BC8F8F" />;
-      case 'comment':
-        return <Feather name="message-circle" size={24} color="#BC8F8F" />;
-      case 'share':
-        return <AntDesign name="sharealt" size={24} color="#BC8F8F" />;
-      case 'report':
-        return <Ionicons name="flag" size={24} color="#BC8F8F" />;
-      default:
-        return null;
+
+  const markAsRead = async (notificationId) => {
+    try {
+      const notificationRef = doc(db, 'notifications', notificationId);
+      await updateDoc(notificationRef, {
+        read: true
+      });
+      console.log('Notification marked as read:', notificationId);
+    } catch (error) {
+      console.error('Error marking notification as read:', error);
     }
   };
 
@@ -120,13 +115,23 @@ export default function NotificationsScreen() {
         return 'reported your post';
       case 'follow':
         return 'started following you';
+      case 'option_selected':
+        return notification.optionSelected ? 
+          `selected ${notification.optionSelected} on your post` : 
+          'selected an option on your post';
+      case 'bookmark':
+        return 'saved your post';
+      case 'post_created':
+        return 'created a new post';
       default:
-        return '';
+        return notification.message || 'interacted with your post';
     }
   };
 
   const renderNotification = ({ item }) => {
-    console.log('Rendering notification with comment:', item.commentText);
+    console.log('Rendering notification:', item);
+    console.log('Profile pic URL:', item.fromUserProfilePic);
+    console.log('Username:', item.fromUserName);
     
     return (
       <TouchableOpacity 
@@ -136,10 +141,11 @@ export default function NotificationsScreen() {
         <Image 
           source={item.fromUserProfilePic ? { uri: item.fromUserProfilePic } : require('../assets/default-avatar.png')}
           style={styles.profilePic}
+          defaultSource={require('../assets/default-avatar.png')}
         />
         <View style={styles.notificationContent}>
           <Text style={styles.notificationText}>
-            <Text style={styles.username}>{item.fromUserName}</Text>
+            <Text style={styles.username}>{item.fromUserName || 'Someone'}</Text>
             {' '}{getNotificationText(item)}
           </Text>
           <Text style={styles.timeAgo}>{item.timeAgo}</Text>
@@ -148,6 +154,7 @@ export default function NotificationsScreen() {
           <Image 
             source={{ uri: item.postImage }}
             style={styles.postThumbnail}
+            defaultSource={require('../assets/default-avatar.png')}
           />
         )}
       </TouchableOpacity>
@@ -155,14 +162,44 @@ export default function NotificationsScreen() {
   };
 
   const handleNotificationPress = (notification) => {
+    console.log('Notification pressed:', notification);
+    
+    if (!notification.read) {
+      markAsRead(notification.id);
+    }
+    
     switch(notification.type) {
-      case 'post':
-        navigation.navigate('PostDetail', { postId: notification.postId });
+      case 'like':
+      case 'dislike':
+      case 'comment':
+      case 'share':
+      case 'option_selected':
+      case 'bookmark':
+        if (notification.postId) {
+          navigation.navigate('PostDetail', { postId: notification.postId });
+        }
         break;
-      case 'profile':
-        navigation.navigate('MainTabs');
+      case 'follow':
+        if (notification.fromUser) {
+          navigation.navigate('UserProfile', { 
+            userId: notification.fromUser,
+            username: notification.fromUserName 
+          });
+        }
         break;
-      // Add other notification types as needed
+      case 'post_created':
+        if (notification.fromUser) {
+          navigation.navigate('UserProfile', { 
+            userId: notification.fromUser,
+            username: notification.fromUserName 
+          });
+        }
+        break;
+      default:
+        if (notification.postId) {
+          navigation.navigate('PostDetail', { postId: notification.postId });
+        }
+        break;
     }
   };
 
@@ -235,7 +272,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   placeholder: {
-    width: 34, // Same width as back button for centering
+    width: 34, 
   },
   centerContainer: {
     flex: 1,
@@ -252,13 +289,6 @@ const styles = StyleSheet.create({
   },
   unreadNotification: {
     backgroundColor: '#1a1a1a',
-  },
-  notificationIcon: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 15,
   },
   notificationContent: {
     flex: 1,

@@ -13,7 +13,7 @@ import { db, auth } from '../firebase';
 
 
 
-// Helper function to format time
+
 const formatTime = (timestamp) => {
   if (!timestamp) return '';
 

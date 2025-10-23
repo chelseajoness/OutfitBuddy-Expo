@@ -47,7 +47,6 @@ const UserProfileScreen = () => {
       console.log('UserProfileScreen - Current user auth status:', auth.currentUser ? 'Authenticated' : 'Not authenticated');
       console.log('UserProfileScreen - Current user UID:', auth.currentUser?.uid);
       
-      // Test if we can read ANY documents from Firestore
       console.log('UserProfileScreen - Testing basic Firestore access...');
       try {
         const testQuery = query(collection(db, 'posts'), limit(1));
@@ -57,7 +56,6 @@ const UserProfileScreen = () => {
         console.error('UserProfileScreen - Basic Firestore access test failed:', testError.code, testError.message);
       }
       
-      // Try to load user document from Firestore
       const userDoc = await getDoc(doc(db, 'users', userId));
       if (userDoc.exists()) {
         const userData = userDoc.data();
@@ -66,7 +64,6 @@ const UserProfileScreen = () => {
       } else {
         console.log('UserProfileScreen - User document not found, creating profile from posts and navigation params');
         
-        // Try to get user info from posts first
         let userInfoFromPosts = null;
         try {
           const postsQuery = query(
@@ -87,7 +84,6 @@ const UserProfileScreen = () => {
           console.log('UserProfileScreen - Could not get user info from posts:', postsError.message);
         }
         
-        // Create a user profile from available information
         const fallbackUserData = {
           uid: userId,
           username: userInfoFromPosts?.username || username || 'user',
@@ -101,7 +97,6 @@ const UserProfileScreen = () => {
         console.log('UserProfileScreen - Using fallback data:', fallbackUserData);
         setUser(fallbackUserData);
         
-        // Try to get basic stats from posts collection
         await loadBasicUserStats();
       }
     } catch (error) {
@@ -115,7 +110,6 @@ const UserProfileScreen = () => {
         errorMessage: error.message
       });
       
-      // Use navigation parameters as fallback
       const fallbackUserData = {
         uid: userId,
         username: username || 'user',
@@ -133,12 +127,10 @@ const UserProfileScreen = () => {
     }
   };
 
-  // Function to try to get basic user stats from posts and other sources
   const loadBasicUserStats = async () => {
     try {
       console.log('UserProfileScreen - Attempting to load basic user stats from posts...');
       
-      // Try to get posts to count them and get user info
       const postsQuery = query(
         collection(db, 'posts'),
         where('userId', '==', userId)
@@ -149,12 +141,10 @@ const UserProfileScreen = () => {
       
       console.log('UserProfileScreen - Found posts count:', postsCount);
       
-      // Try to get some basic follower/following info
       let followersCount = 0;
       let followingCount = 0;
       
       try {
-        // Check if current user is following this user
         if (auth.currentUser) {
           const currentUserDoc = await getDoc(doc(db, 'users', auth.currentUser.uid));
           if (currentUserDoc.exists()) {
@@ -166,38 +156,31 @@ const UserProfileScreen = () => {
           }
         }
         
-        // Try to get some basic stats from posts
         if (postsCount > 0) {
-          // Look at the first few posts to see if there are any interactions
           const recentPosts = postsSnapshot.docs.slice(0, 3);
           recentPosts.forEach(doc => {
             const postData = doc.data();
-            // This is a simplified approach - in a real app you'd have better data structure
             if (postData.likes && postData.likes > 0) {
-              // Could indicate followers
             }
           });
         }
         
         console.log('UserProfileScreen - Basic stats loaded - Posts:', postsCount, 'Followers:', followersCount, 'Following:', followingCount);
         
-        // Update user with actual post count
         setUser(prev => ({ 
           ...prev, 
           posts: postsCount,
-          followers: Array(followersCount).fill(null), // Create array of nulls for count
-          following: Array(followingCount).fill(null)  // Create array of nulls for count
+          followers: Array(followersCount).fill(null), 
+          following: Array(followingCount).fill(null)  
         }));
         
       } catch (statsError) {
         console.log('UserProfileScreen - Could not load detailed stats, using basic post count');
-        // Update user with just post count
         setUser(prev => ({ ...prev, posts: postsCount }));
       }
       
     } catch (error) {
       console.error('UserProfileScreen - Error loading basic user stats:', error);
-      // Keep default values if this fails
     }
   };
 
@@ -211,7 +194,6 @@ const UserProfileScreen = () => {
       console.log('UserProfileScreen - Loading posts for userId:', userId);
       console.log('UserProfileScreen - Attempting posts query...');
       
-      // Try to query posts with the correct field names (same as ProfileScreen)
       const postsQuery = query(
         collection(db, 'posts'),
         where('userId', '==', userId),
@@ -237,7 +219,6 @@ const UserProfileScreen = () => {
       
       setPosts(postsData);
       
-      // Update user stats with actual post count
       if (user) {
         setUser(prev => ({ ...prev, posts: postsData.length }));
       }
@@ -253,7 +234,6 @@ const UserProfileScreen = () => {
         errorMessage: error.message
       });
       
-      // If there's a permission error, try a different approach (same as ProfileScreen)
       if (error.code === 'permission-denied') {
         console.log('UserProfileScreen - Permission denied, trying to query without orderBy...');
         try {
@@ -272,7 +252,6 @@ const UserProfileScreen = () => {
           console.log('UserProfileScreen - Simple query successful, posts found:', simplePostsData.length);
           setPosts(simplePostsData);
           
-          // Update user stats with actual post count
           if (user) {
             setUser(prev => ({ ...prev, posts: simplePostsData.length }));
           }
@@ -312,7 +291,7 @@ const UserProfileScreen = () => {
       const targetUserRef = doc(db, 'users', userId);
       
       if (isFollowing) {
-        // Unfollow
+        
         await setDoc(currentUserRef, {
           following: arrayRemove(userId)
         }, { merge: true });
@@ -324,7 +303,7 @@ const UserProfileScreen = () => {
         setIsFollowing(false);
         Alert.alert('Unfollowed', `You are no longer following ${user?.username || username}`);
       } else {
-        // Follow
+    
         await setDoc(currentUserRef, {
           following: arrayUnion(userId)
         }, { merge: true });
@@ -367,6 +346,7 @@ const UserProfileScreen = () => {
 
     return (
       <View style={styles.profileSection}>
+        {/* Profile Image - Centered */}
         <View style={styles.profileImageContainer}>
           {user.profilePhoto ? (
             <Image source={{ uri: user.profilePhoto }} style={styles.profileImage} />
@@ -377,6 +357,7 @@ const UserProfileScreen = () => {
           )}
         </View>
         
+        {/* User Info - Centered under photo */}
         <View style={styles.userInfoContainer}>
           <Text style={styles.displayName}>{user.fullName || user.username || 'User Name'}</Text>
           <Text style={styles.username}>@{user.username || 'username'}</Text>
@@ -393,6 +374,7 @@ const UserProfileScreen = () => {
           )}
         </View>
         
+        {/* Stats - Below user info */}
         <View style={styles.statsContainer}>
           <TouchableOpacity style={styles.statItem} onPress={handleFollowers}>
             <Text style={styles.statNumber}>
@@ -412,6 +394,7 @@ const UserProfileScreen = () => {
           </TouchableOpacity>
         </View>
 
+        {/* Action Buttons */}
         <View style={styles.actionButtonsContainer}>
           <TouchableOpacity 
             style={[styles.followButton, isFollowing && styles.followingButton]} 
@@ -501,7 +484,7 @@ const UserProfileScreen = () => {
             <Text style={styles.headerTitle}>Profile</Text>
             <Text style={styles.headerSubtitle}>{user?.username || username}</Text>
           </View>
-          <View style={styles.headerButton} />
+          <View style={styles.headerSpacer} />
         </View>
 
         <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
@@ -569,50 +552,53 @@ const styles = StyleSheet.create({
     color: '#666',
     fontSize: 12,
   },
+  headerSpacer: {
+    width: 44, 
+  },
   scrollContainer: {
     flex: 1,
   },
   profileSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 15,
+    padding: 20,
     borderBottomWidth: 1,
     borderBottomColor: '#333',
   },
   profileImageContainer: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    marginRight: 15,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    marginBottom: 20,
     backgroundColor: '#333',
     justifyContent: 'center',
     alignItems: 'center',
+    alignSelf: 'center',
   },
   profileImage: {
     width: '100%',
     height: '100%',
-    borderRadius: 30,
+    borderRadius: 50,
   },
   profileImagePlaceholder: {
     width: '100%',
     height: '100%',
-    borderRadius: 30,
+    borderRadius: 50,
     backgroundColor: '#333',
     justifyContent: 'center',
     alignItems: 'center',
   },
   userInfoContainer: {
-    flex: 1,
+    alignItems: 'center',
+    marginBottom: 20,
   },
   displayName: {
     color: '#fff',
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: 'bold',
-    marginBottom: 3,
+    marginBottom: 5,
   },
   username: {
-    color: '#666',
-    fontSize: 14,
+    color: '#BC8F8F',
+    fontSize: 16,
     marginBottom: 10,
   },
   bio: {
@@ -632,36 +618,38 @@ const styles = StyleSheet.create({
   },
   statsContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 15,
-    borderTopWidth: 1,
-    borderTopColor: '#333',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
   },
   statItem: {
     alignItems: 'center',
+    marginHorizontal: 20,
   },
   statNumber: {
     color: '#fff',
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: 'bold',
-    marginBottom: 3,
+    marginBottom: 2,
   },
   statLabel: {
-    color: '#666',
+    color: '#BC8F8F',
     fontSize: 12,
   },
   actionButtonsContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginTop: 15,
-    paddingHorizontal: 10,
+    justifyContent: 'space-between',
+    paddingHorizontal: 0,
+    marginTop: 10,
   },
   followButton: {
     backgroundColor: '#BC8F8F',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 18,
-    alignSelf: 'flex-start',
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    borderRadius: 20,
+    flex: 1,
+    marginRight: 10,
+    alignItems: 'center',
   },
   followingButton: {
     backgroundColor: 'transparent',
@@ -680,9 +668,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#333',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 18,
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderRadius: 20,
+    flex: 1,
+    justifyContent: 'center',
   },
   shareProfileText: {
     color: '#BC8F8F',

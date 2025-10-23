@@ -17,10 +17,8 @@ const LocalEventsScreen = () => {
   const [postsLoading, setPostsLoading] = useState(false);
 
   useEffect(() => {
-    // Removed automatic location detection
   }, []);
 
-  // Fetch posts from the same location
   const fetchLocalPosts = async (city, state) => {
     if (!city || city === 'Enter Your Location' || !state || state === 'Tap to Set') {
       setLocalPosts([]);
@@ -53,7 +51,6 @@ const LocalEventsScreen = () => {
     }
   };
 
-  // Simple function to fetch posts when location changes
   const handleLocationChange = async (city, state) => {
     await fetchLocalPosts(city, state);
   };
@@ -79,7 +76,6 @@ const LocalEventsScreen = () => {
               setUserState(state);
               setManualLocation(locationInput.trim());
               
-                              // Fetch posts from the same location
               handleLocationChange(city, state);
             } else {
               Alert.alert('Invalid Input', 'Please enter a valid city and state (e.g., "Hattiesburg, MS").');

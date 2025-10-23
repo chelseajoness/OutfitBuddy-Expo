@@ -13,8 +13,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons, Feather, AntDesign } from '@expo/vector-icons';
-//import { TICKETMASTER_API_KEY } from '@env';
-// import Slider from '@react-native-community/slider';
+
 
 const TICKETMASTER_API_KEY = 'f0GvvuYFGqawykUKBMagTvW3ZTmW1EiE';
 
@@ -33,7 +32,7 @@ const AllEventsScreen = ({ route, navigation }) => {
     priceRange: 'All Prices'
   });
 
-  // Filter options
+  
   const eventTypes = [
     'All Types',
     'Concert',
@@ -49,17 +48,17 @@ const AllEventsScreen = ({ route, navigation }) => {
     '$200+'
   ];
 
-  // Get unique locations from events
+  
   const locations = ['All Locations', ...new Set(events.map(event => 
     `${event.city}, ${event.state}`
   ))].sort();
 
-  // Get unique genres from events
+ 
   const genres = ['All Genres', ...new Set(events.map(event => event.genre))].sort();
 
-  // Function to calculate distance between two points
+  
   const calculateDistance = (lat1, lon1, lat2, lon2) => {
-    const R = 3958.8; // Earth's radius in miles
+    const R = 3958.8; 
     const dLat = (lat2 - lat1) * Math.PI / 180;
     const dLon = (lon2 - lon1) * Math.PI / 180;
     const a = 
@@ -67,7 +66,7 @@ const AllEventsScreen = ({ route, navigation }) => {
       Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
       Math.sin(dLon/2) * Math.sin(dLon/2);
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-    return R * c; // Distance in miles
+    return R * c; 
   };
 
   const applyFilters = () => {
@@ -75,7 +74,7 @@ const AllEventsScreen = ({ route, navigation }) => {
       let filtered = [...events];
       console.log('Initial events count:', filtered.length);
 
-      // Apply search query
+      
       if (searchQuery.trim()) {
         filtered = filtered.filter(event => {
           const searchLower = searchQuery.toLowerCase();
@@ -88,7 +87,7 @@ const AllEventsScreen = ({ route, navigation }) => {
         console.log('After search filter:', filtered.length);
       }
 
-      // Apply location filter
+      
       if (filters.location.trim()) {
         filtered = filtered.filter(event => {
           const eventLocation = `${event.city}, ${event.state}`.toLowerCase();
@@ -98,13 +97,13 @@ const AllEventsScreen = ({ route, navigation }) => {
         console.log('After location filter:', filtered.length);
       }
 
-      // Apply event type filter
+      
       if (filters.eventType !== 'All Types') {
         filtered = filtered.filter(event => event.type === filters.eventType);
         console.log('After type filter:', filtered.length);
       }
 
-      // Apply price range filter
+      
       if (filters.priceRange !== 'All Prices') {
         filtered = filtered.filter(event => {
           if (!event.price) return false;
@@ -142,7 +141,7 @@ const AllEventsScreen = ({ route, navigation }) => {
     setFilteredEvents(events);
   };
 
-  // Add this to help debug
+  
   useEffect(() => {
     console.log('Current filters:', filters);
     console.log('Number of filtered events:', filteredEvents.length);
@@ -167,11 +166,11 @@ const AllEventsScreen = ({ route, navigation }) => {
     </TouchableOpacity>
   );
 
-  // Add this function to fetch a month of events
+  
   const fetchMonthEvents = async () => {
     try {
       setLoading(true);
-      // Get current date and date one month from now
+      
       const startDateTime = new Date().toISOString().split('T')[0] + 'T00:00:00Z';
       const endDateTime = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] + 'T23:59:59Z';
       
@@ -179,7 +178,7 @@ const AllEventsScreen = ({ route, navigation }) => {
       let page = 0;
       let hasMoreEvents = true;
 
-      while (hasMoreEvents && page < 5) { // Fetch up to 500 events (5 pages of 100)
+      while (hasMoreEvents && page < 5) { 
         const response = await fetch(
           `https://app.ticketmaster.com/discovery/v2/events.json?` +
           `countryCode=US&` +
@@ -197,9 +196,8 @@ const AllEventsScreen = ({ route, navigation }) => {
         if (data._embedded && data._embedded.events) {
           const formattedEvents = data._embedded.events.map(event => {
             try {
-            // Safely extract classification information with null checks
             const classification = event.classifications?.[0];
-            let eventType = 'Show'; // Default type
+            let eventType = 'Show'; 
             
             if (classification?.segment?.name === 'Music') {
               eventType = 'Concert';
@@ -213,7 +211,7 @@ const AllEventsScreen = ({ route, navigation }) => {
             const genre = classification?.genre?.name || 'Other';
             const subGenre = classification?.subGenre?.name;
 
-            // Safely extract venue information with null checks
+            
             const venue = event._embedded?.venues?.[0];
             const venueName = venue?.name || 'Venue TBA';
             const cityName = venue?.city?.name || 'City TBA';
@@ -247,7 +245,7 @@ const AllEventsScreen = ({ route, navigation }) => {
             };
             } catch (eventError) {
               console.error('Error processing event:', eventError, event);
-              // Return a fallback event object
+              
               return {
                 id: event.id || 'unknown',
                 title: event.name || 'Event TBA',
@@ -265,7 +263,7 @@ const AllEventsScreen = ({ route, navigation }) => {
                 longitude: null,
               };
             }
-          }).filter(event => event !== null); // Filter out any null events
+          }).filter(event => event !== null); 
           
           allEvents = [...allEvents, ...formattedEvents];
           hasMoreEvents = data.page.totalPages > page + 1;
@@ -284,14 +282,14 @@ const AllEventsScreen = ({ route, navigation }) => {
     }
   };
 
-  // Add useEffect to fetch events when screen loads
+  
   useEffect(() => {
     if (section === 'majorEvents') {
       fetchMonthEvents();
     }
   }, [section]);
 
-  // Add loading indicator
+  
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
@@ -444,12 +442,12 @@ const AllEventsScreen = ({ route, navigation }) => {
     </Modal>
   );
 
-  // Add this function to handle search
+   
   const handleSearch = (text) => {
     setSearchQuery(text);
     
     if (!text.trim()) {
-      // If search is empty, show all events
+      
       setFilteredEvents(events);
       return;
     }
@@ -673,7 +671,7 @@ const styles = StyleSheet.create({
   },
   slider: {
     width: '100%',
-    height: 10, // Adjust height as needed
+    height: 10, 
     backgroundColor: '#666',
     borderRadius: 5,
     marginBottom: 20,

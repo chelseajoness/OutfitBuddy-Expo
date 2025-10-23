@@ -14,13 +14,12 @@ export default function LoginScreen() {
   const [loginAttempts, setLoginAttempts] = useState(0);
   const navigation = useNavigation();
 
-  // Reset loading state if it's been too long
   useEffect(() => {
     if (isLoading) {
       const timer = setTimeout(() => {
         setIsLoading(false);
         setError('Login attempt timed out. Please try again.');
-      }, 10000); // 10 second timeout
+      }, 10000); 
 
       return () => clearTimeout(timer);
     }
@@ -33,32 +32,25 @@ export default function LoginScreen() {
       setIsLoading(true);
       setError(null);
       
-      // Basic validation
       if (!email || !password) {
         throw new Error('Please enter both email and password');
       }
 
-      // Firebase authentication
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
       
       console.log('User logged in successfully:', user.uid);
       
-      // Check if user document exists in Firestore
       const userDoc = await getDoc(doc(db, 'users', user.uid));
       if (!userDoc.exists()) {
-        // Create user document if it doesn't exist
         console.log('Creating user document for:', user.uid);
-        // We'll create this in the SignupScreen, but handle it here too
       }
       
-      // Clear states after successful login
       setEmail('');
       setPassword('');
       setError(null);
       setLoginAttempts(0);
 
-      // Navigate to MainTabs
       navigation.replace('MainTabs');
 
     } catch (error) {
@@ -88,7 +80,7 @@ export default function LoginScreen() {
   return (
     <View style={styles.container}>
       <ImageBackground 
-        source={require('../assets/Untitled design.png')} 
+        source={require('../assets/Outfit Buddy (1).png')} 
         style={styles.backgroundImage}
       >
         <View style={styles.contentContainer}>
@@ -158,7 +150,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000', // Ensure no white shows through
+    backgroundColor: '#000',
   },
   backgroundImage: {
     flex: 1,
@@ -174,7 +166,7 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
   logo: {
-    width: 320, // Fixed width for now
+    width: 320, 
     height: 100,
   },
   inputContainer: {
@@ -187,7 +179,7 @@ const styles = StyleSheet.create({
   input: {
     height: 50,
     padding: 15,
-    color: '#fff',
+    color: '#000',
     fontSize: 16,
   },
   button: {

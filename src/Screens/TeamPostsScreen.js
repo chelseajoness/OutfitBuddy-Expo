@@ -11,7 +11,7 @@ import {
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { collection, query, orderBy, onSnapshot, where } from 'firebase/firestore';
 import { db, auth } from '../firebase';
-import PostItem from '../components/PostItem'; // You'll need to create this component
+import PostItem from '../components/PostItem'; 
 import { useNavigation, useRoute } from '@react-navigation/native';
 
 const teamLogos = {

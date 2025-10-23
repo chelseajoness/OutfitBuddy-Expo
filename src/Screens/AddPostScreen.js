@@ -15,7 +15,6 @@ import { Ionicons, Feather } from '@expo/vector-icons';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import * as ImagePicker from 'expo-image-picker';
-// import RNDateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
 const AddPostScreen = () => {
@@ -25,7 +24,7 @@ const AddPostScreen = () => {
 
   const [content, setContent] = useState('');
   const [image, setImage] = useState(null);
-  const [urgency, setUrgency] = useState('thisWeek'); // default
+  const [urgency, setUrgency] = useState('thisWeek'); 
   const [expiryDate, setExpiryDate] = useState(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
 

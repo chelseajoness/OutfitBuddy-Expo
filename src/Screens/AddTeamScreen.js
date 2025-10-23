@@ -85,10 +85,10 @@ export default function AddTeamScreen() {
     setLoading(true);
 
     try {
-      // Upload team logo
+      
       const logoUrl = await uploadTeamLogo(teamLogo);
 
-      // Create team document
+      
       const teamData = {
         title: teamName.trim(),
         type: teamType.trim(),

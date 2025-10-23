@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, ScrollView, Alert, ActivityIndicator, SafeAreaView, Platform, StatusBar } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, ScrollView, Alert, ActivityIndicator, SafeAreaView, Platform, StatusBar, Linking } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { db, auth, storage } from '../firebase';
@@ -38,10 +38,41 @@ const EditProfileScreen = () => {
   };
 
   const handleChoosePhoto = async () => {
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (permissionResult.granted === false) {
-      Alert.alert("Permission Required", "You need to allow access to your photos to change your profile picture.");
-      return;
+   
+    const { status } = await ImagePicker.getMediaLibraryPermissionsAsync();
+    
+    if (status !== 'granted') {
+      
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      
+      if (permissionResult.granted === false) {
+        if (permissionResult.canAskAgain === false) {
+          Alert.alert(
+            "Permission Required",
+            "Photo access has been permanently denied. To change your profile picture, please enable photo access in your device settings.",
+            [
+              { text: "Cancel", style: "cancel" },
+              { 
+                text: "Open Settings", 
+                onPress: () => {
+                  if (Platform.OS === 'ios') {
+                    Linking.openURL('app-settings:');
+                  } else {
+                    Linking.openSettings();
+                  }
+                }
+              }
+            ]
+          );
+        } else {
+          Alert.alert(
+            "Permission Required",
+            "You need to allow access to your photos to change your profile picture. Please try again and allow access when prompted.",
+            [{ text: "OK" }]
+          );
+        }
+        return;
+      }
     }
 
     const pickerResult = await ImagePicker.launchImageLibraryAsync({
@@ -211,7 +242,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   headerSpacer: {
-    width: 34, // Same width as back button for centering
+    width: 34, 
   },
   container: {
     flex: 1,

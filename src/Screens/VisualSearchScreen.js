@@ -29,7 +29,6 @@ const VisualSearchScreen = () => {
   useEffect(() => {
     const setupImage = async () => {
       try {
-        // First get image dimensions
         const imageDimensions = await new Promise((resolve, reject) => {
           Image.getSize(
             imageUrl, 
@@ -37,7 +36,6 @@ const VisualSearchScreen = () => {
               const imageRatio = width / height;
               let newWidth, newHeight;
 
-              // Use percentage-based sizing
               newWidth = '90%';
               newHeight = '70%';
 
@@ -54,7 +52,6 @@ const VisualSearchScreen = () => {
 
         setImageSize(imageDimensions);
 
-        // Call Cloud Vision API
         try {
           const getCropHints = httpsCallable(functions, 'getCropHints');
           console.log('Calling Vision API with URL:', imageUrl);
@@ -62,7 +59,6 @@ const VisualSearchScreen = () => {
           console.log('Vision API response:', result);
 
           if (result.data && Array.isArray(result.data)) {
-            // Scale the vertices to match the display size
             const scaledVertices = result.data.map(vertex => ({
               x: (vertex.x / imageDimensions.originalWidth) * imageDimensions.width,
               y: (vertex.y / imageDimensions.originalHeight) * imageDimensions.height
@@ -73,7 +69,6 @@ const VisualSearchScreen = () => {
           }
         } catch (apiError) {
           console.error('API Error:', apiError);
-          // Defensive fallback for imageDimensions
           const safeWidth = imageDimensions?.width || 300;
           const safeHeight = imageDimensions?.height || 250;
           const defaultSize = Math.min(safeWidth, safeHeight) * 0.8;
@@ -101,20 +96,10 @@ const VisualSearchScreen = () => {
 
   const manipulateImage = async (imageUri) => {
     try {
-      // Mock implementation since ImageCropPicker is not available
       console.log('Image manipulation requested for:', imageUri);
-      // For now, just return the original image
       return imageUri;
       
-      // Original ImageCropPicker code (commented out):
-      // const croppedImage = await ImageCropPicker.openCropper({
-      //   path: imageUri,
-      //   width: 800,
-      //   height: 800,
-      //   cropperCircleOverlay: false,
-      //   compressImageQuality: 0.7,
-      // });
-      // return croppedImage.path;
+     
     } catch (error) {
       console.error('Image manipulation failed:', error);
       throw error;
@@ -179,7 +164,6 @@ const VisualSearchScreen = () => {
         <TouchableOpacity 
           style={[styles.button, styles.primaryButton]} 
           onPress={() => {
-            // Your crop logic here
           }}
           disabled={loading || !cropBounds}
         >

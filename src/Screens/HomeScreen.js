@@ -17,6 +17,7 @@ import {
   Linking,
   ActionSheetIOS,
   Share,
+  Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { db, auth } from '../firebase';
@@ -57,7 +58,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     savedPosts: new Set(),
   });
 
-  // Animation values
   const flipAnim = useRef(new Animated.Value(0)).current;
   const [touchStart, setTouchStart] = useState(0);
   const rotateAnim = useRef(new Animated.Value(0)).current;
@@ -71,12 +71,16 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
 
   const [isAnimating, setIsAnimating] = useState(false);
 
-  const [activeTab, setActiveTab] = useState('friends'); // Add segment control state
+  const [activeTab, setActiveTab] = useState('friends'); 
 
-  // Add state for option selections
   const [selectedOptions, setSelectedOptions] = useState({});
   const [optionAnimations, setOptionAnimations] = useState({});
   const [pulseAnimations, setPulseAnimations] = useState({});
+  const [processingOptions, setProcessingOptions] = useState({});
+
+  useEffect(() => {
+    console.log('selectedOptions state changed:', selectedOptions);
+  }, [selectedOptions]);
   const [initializationAttempted, setInitializationAttempted] = useState(false);
   const [followingUsers, setFollowingUsers] = useState([]);
   const [filteredPosts, setFilteredPosts] = useState([]);
@@ -85,22 +89,36 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
   const navigation = useNavigation();
 
   useEffect(() => {
+    let postsUnsubscribe = null;
+    let notificationsUnsubscribe = null;
+
     const loadData = async () => {
       setLoading(true);
       try {
+        postsUnsubscribe = await fetchPosts();
+        
         await Promise.all([
-          fetchPosts(),
-          fetchUserInteractions()
+          fetchUserInteractions(),
+          loadUserOptionSelections()
         ]);
       } catch (error) {
         console.error('Error loading data:', error);
         setError('Failed to load content');
       } finally {
-      setLoading(false);
+        setLoading(false);
       }
     };
 
     loadData();
+
+    return () => {
+      if (postsUnsubscribe) {
+        postsUnsubscribe();
+      }
+      if (notificationsUnsubscribe) {
+        notificationsUnsubscribe();
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -124,6 +142,12 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
   }, []);
 
   useEffect(() => {
+    if (posts.length > 0) {
+      loadUserOptionSelections();
+    }
+  }, [posts]);
+
+  useEffect(() => {
     if (!auth.currentUser) return;
 
     const q = query(
@@ -134,12 +158,18 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       setUnreadNotifications(snapshot.docs.length);
+    }, (error) => {
+      if (error.code === 'permission-denied') {
+        console.log('Permission denied for notifications - user may have signed out');
+        setUnreadNotifications(0);
+      } else {
+        console.error('Error fetching notifications:', error);
+      }
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [auth.currentUser]);
 
-  // Load user interactions and option selections when component mounts
   useEffect(() => {
     if (auth.currentUser && posts.length > 0) {
       fetchUserInteractions();
@@ -148,7 +178,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     }
   }, [auth.currentUser, posts.length]);
 
-  // Filter posts when tab changes, posts change, or following users are loaded
   useEffect(() => {
     if (posts.length > 0 && followingUsers.length >= 0) {
       filterPostsByTab();
@@ -163,7 +192,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     });
   }, [navigation]);
 
-  // Refresh following users when component focuses
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
       if (auth.currentUser) {
@@ -185,22 +213,25 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         setPosts(fetchedPosts);
         setLoading(false);
         
-        // Initialize headers to be visible by default
         const initialHeaders = {};
         fetchedPosts.forEach(post => {
           initialHeaders[post.id] = true;
         });
         setShowHeaders(initialHeaders);
         
-        // Initialize option fields for posts and load user selections
         if (auth.currentUser) {
-          // Load user's option selections only
           loadUserOptionSelections();
         }
       }, (error) => {
-        console.error('Error fetching posts:', error);
-        setError('Failed to load posts');
-        setLoading(false);
+        if (error.code === 'permission-denied') {
+          console.log('Permission denied for posts - user may have signed out');
+          setPosts([]);
+          setLoading(false);
+        } else {
+          console.error('Error fetching posts:', error);
+          setError('Failed to load posts');
+          setLoading(false);
+        }
       });
 
       return unsubscribe;
@@ -225,31 +256,42 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     }
   };
 
-  // Load user's option selections for posts
   const loadUserOptionSelections = async () => {
     if (!auth.currentUser) return;
+    
+    console.log('loadUserOptionSelections called');
+    console.log('Current selectedOptions before load:', selectedOptions);
     
     try {
       const userDoc = await getDoc(doc(db, 'users', auth.currentUser.uid));
       const userData = userDoc.data();
       
-      // Check which options the user has selected
       const userSelections = {};
       posts.forEach(post => {
-        if (post.option1SelectedBy?.includes(auth.currentUser.uid)) {
-          userSelections[post.id] = 'option1';
-        } else if (post.option2SelectedBy?.includes(auth.currentUser.uid)) {
-          userSelections[post.id] = 'option2';
+        if (!selectedOptions[post.id]) {
+          if (post.option1SelectedBy?.includes(auth.currentUser.uid)) {
+            userSelections[post.id] = 'option1';
+            console.log('Loading option1 for post:', post.id);
+          } else if (post.option2SelectedBy?.includes(auth.currentUser.uid)) {
+            userSelections[post.id] = 'option2';
+            console.log('Loading option2 for post:', post.id);
+          }
+        } else {
+          console.log('Skipping post with existing local selection:', post.id, selectedOptions[post.id]);
         }
       });
       
-      setSelectedOptions(userSelections);
+      if (Object.keys(userSelections).length > 0) {
+        console.log('Updating selectedOptions with new selections:', userSelections);
+        setSelectedOptions(prev => ({ ...prev, ...userSelections }));
+      } else {
+        console.log('No new selections to load');
+      }
     } catch (error) {
       console.error('Error loading user option selections:', error);
     }
   };
 
-  // Test function to check if basic Firebase operations work
   const testFirebaseConnection = async () => {
     if (!auth.currentUser) {
       console.log('No authenticated user for Firebase test');
@@ -267,7 +309,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     }
   };
 
-  // Fetch current user's following list
   const fetchFollowingUsers = async () => {
     if (!auth.currentUser) return;
     
@@ -306,14 +347,11 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     try {
       console.log('Clearing invalid follow data...');
       
-      // Get current user document
       const userDoc = await getDoc(doc(db, 'users', auth.currentUser.uid));
       if (userDoc.exists()) {
         const userData = userDoc.data();
         const following = userData.following || [];
         
-        // Filter out invalid user IDs (anything that's not a proper Firebase UID)
-        // Firebase UIDs are typically 28 characters long and don't contain underscores
         const validFollowing = following.filter(userId => 
           userId && userId.length >= 28 && userId.includes('_') === false
         );
@@ -323,16 +361,13 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
           console.log('Before cleanup:', following);
           console.log('After cleanup:', validFollowing);
           
-          // Update the user document with clean following array
           await updateDoc(doc(db, 'users', auth.currentUser.uid), {
             following: validFollowing
           });
           
-          // Update local state
           setFollowingUsers(validFollowing);
           console.log('Follow data cleaned up successfully');
           
-          // Trigger post filtering after following users are updated
           setTimeout(() => {
             filterPostsByTab();
           }, 100);
@@ -345,10 +380,8 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     }
   };
 
-  // Filter posts based on active tab
   const filterPostsByTab = () => {
     if (activeTab === 'friends') {
-      // Only show posts from users you're following
       if (!followingUsers || followingUsers.length === 0) {
         setFilteredPosts([]);
         return;
@@ -360,25 +393,20 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
       
       setFilteredPosts(friendsPosts);
     } else {
-      // Show all posts for popular tab
       setFilteredPosts(posts);
     }
   };
 
-  // Handle tab change
   const handleTabChange = (tab) => {
     setActiveTab(tab);
-    setCurrentIndex(0); // Reset to first post when changing tabs
+    setCurrentIndex(0); 
   };
 
-  // Simple flag to prevent any initialization attempts
   const SKIP_INITIALIZATION = true;
 
-  // Fallback option selection that works without database updates
   const handleOptionFallback = (postId, optionType) => {
     const currentSelection = selectedOptions[postId];
     
-    // If user already selected this option, deselect it
     if (currentSelection === optionType) {
       setSelectedOptions(prev => {
         const newSelections = { ...prev };
@@ -388,26 +416,22 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
       return;
     }
     
-    // Select the new option (automatically deselects the other one)
     setSelectedOptions(prev => {
       const newState = { ...prev, [postId]: optionType };
       console.log('Fallback: Setting selectedOptions:', newState);
       return newState;
     });
     
-    // Add animation feedback
     setOptionAnimations(prev => ({
         ...prev,
       [postId]: { [optionType]: true }
       }));
     
-    // Add pulse animation
     setPulseAnimations(prev => ({
         ...prev,
       [postId]: { [optionType]: true }
     }));
     
-    // Reset animation after delay
     setTimeout(() => {
       setOptionAnimations(prev => ({
         ...prev,
@@ -422,7 +446,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     console.log(`${optionType} selected locally for post:`, postId);
   };
 
-  // Debug function to check follow status
   const debugFollowStatus = async () => {
     if (!auth.currentUser) return;
     
@@ -430,7 +453,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
       console.log('=== DEBUG FOLLOW STATUS ===');
       console.log('Current user UID:', auth.currentUser.uid);
       
-      // Check current user's following list
       const userDoc = await getDoc(doc(db, 'users', auth.currentUser.uid));
       if (userDoc.exists()) {
         const userData = userDoc.data();
@@ -438,13 +460,11 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         console.log('Following array:', userData.following);
         console.log('Following array length:', userData.following?.length || 0);
         
-        // Check each followed user
         if (userData.following && userData.following.length > 0) {
           console.log('Checking followed users...');
           for (const followedUserId of userData.following) {
             console.log('Checking followed user ID:', followedUserId);
             
-            // Check if this user has posts
             const postsQuery = query(
               collection(db, 'posts'),
               where('userId', '==', followedUserId)
@@ -466,7 +486,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         console.log('Current user document not found');
       }
       
-      // Check all posts to see which users have posts
       console.log('=== CHECKING ALL POSTS ===');
       const allPostsQuery = query(collection(db, 'posts'));
       const allPostsSnapshot = await getDocs(allPostsQuery);
@@ -509,14 +528,25 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
       const userData = userDoc.data();
 
       console.log('Creating notification for postUserId:', postData.userId, 'currentUserId:', userId);
+      console.log('User data for notification:', userData);
+      console.log('Profile picture URL:', userData?.profilePhoto);
 
       switch(type) {
         case 'likes':
           const newLikeState = !likes[postId];
-      setLikes(prev => ({
-        ...prev,
+          const wasDisliked = dislikes[postId];
+          
+          setLikes(prev => ({
+            ...prev,
             [postId]: newLikeState
           }));
+          
+          if (newLikeState && wasDisliked) {
+            setDislikes(prev => ({
+              ...prev,
+              [postId]: false
+            }));
+          }
 
           if (newLikeState) {
             console.log('Creating like notification');
@@ -524,7 +554,7 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
               type: 'like',
               fromUser: userId,
               fromUserName: userData.username || 'Anonymous',
-              fromUserProfilePic: userData.profilePicture || null,
+              fromUserProfilePic: userData.profilePhoto || null,
               toUser: postData.userId,
               postId: postId,
               postImage: postData.imageUrls?.[0] || null,
@@ -537,20 +567,32 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
           await Promise.all([
             updateDoc(postRef, {
               likeCount: newLikeState ? (postData.likeCount || 0) + 1 : Math.max(0, (postData.likeCount || 0) - 1),
-              likedBy: newLikeState ? [...(postData.likedBy || []), userId] : (postData.likedBy || []).filter(id => id !== userId)
+              likedBy: newLikeState ? [...(Array.isArray(postData.likedBy) ? postData.likedBy : []), userId] : (Array.isArray(postData.likedBy) ? postData.likedBy : []).filter(id => id !== userId),
+              dislikeCount: (newLikeState && wasDisliked) ? Math.max(0, (postData.dislikeCount || 0) - 1) : (postData.dislikeCount || 0),
+              dislikedBy: (newLikeState && wasDisliked) ? (Array.isArray(postData.dislikedBy) ? postData.dislikedBy : []).filter(id => id !== userId) : (Array.isArray(postData.dislikedBy) ? postData.dislikedBy : [])
             }),
             updateDoc(userRef, {
-              likes: newLikeState ? [...(userData.likes || []), postId] : (userData.likes || []).filter(id => id !== postId)
+              likes: newLikeState ? [...(Array.isArray(userData.likes) ? userData.likes : []), postId] : (Array.isArray(userData.likes) ? userData.likes : []).filter(id => id !== postId),
+              dislikes: (newLikeState && wasDisliked) ? (Array.isArray(userData.dislikes) ? userData.dislikes : []).filter(id => id !== postId) : (Array.isArray(userData.dislikes) ? userData.dislikes : [])
             })
           ]);
           break;
 
         case 'dislikes':
           const newDislikeState = !dislikes[postId];
+          const wasLiked = likes[postId];
+          
           setDislikes(prev => ({
             ...prev,
             [postId]: newDislikeState
           }));
+          
+          if (newDislikeState && wasLiked) {
+            setLikes(prev => ({
+              ...prev,
+              [postId]: false
+            }));
+          }
 
           if (newDislikeState) {
             console.log('Creating dislike notification');
@@ -558,7 +600,7 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
               type: 'dislike',
               fromUser: userId,
               fromUserName: userData.username || 'Anonymous',
-              fromUserProfilePic: userData.profilePicture || null,
+              fromUserProfilePic: userData.profilePhoto || null,
               toUser: postData.userId,
               postId: postId,
               postImage: postData.imageUrls?.[0] || null,
@@ -571,10 +613,13 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
           await Promise.all([
             updateDoc(postRef, {
               dislikeCount: newDislikeState ? (postData.dislikeCount || 0) + 1 : Math.max(0, (postData.dislikeCount || 0) - 1),
-              dislikedBy: newDislikeState ? [...(postData.dislikedBy || []), userId] : (postData.dislikedBy || []).filter(id => id !== userId)
+              dislikedBy: newDislikeState ? [...(Array.isArray(postData.dislikedBy) ? postData.dislikedBy : []), userId] : (Array.isArray(postData.dislikedBy) ? postData.dislikedBy : []).filter(id => id !== userId),
+              likeCount: (newDislikeState && wasLiked) ? Math.max(0, (postData.likeCount || 0) - 1) : (postData.likeCount || 0),
+              likedBy: (newDislikeState && wasLiked) ? (Array.isArray(postData.likedBy) ? postData.likedBy : []).filter(id => id !== userId) : (Array.isArray(postData.likedBy) ? postData.likedBy : [])
             }),
             updateDoc(userRef, {
-              dislikes: newDislikeState ? [...(userData.dislikes || []), postId] : (userData.dislikes || []).filter(id => id !== postId)
+              dislikes: newDislikeState ? [...(Array.isArray(userData.dislikes) ? userData.dislikes : []), postId] : (Array.isArray(userData.dislikes) ? userData.dislikes : []).filter(id => id !== postId),
+              likes: (newDislikeState && wasLiked) ? (Array.isArray(userData.likes) ? userData.likes : []).filter(id => id !== postId) : (Array.isArray(userData.likes) ? userData.likes : [])
             })
           ]);
           break;
@@ -582,7 +627,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         case 'comments':
           try {
             console.log('Navigating to comments for post:', postId);
-            // Pass the post data that was already fetched
             const postForComments = {
               id: postId,
               userId: postData.userId,
@@ -597,20 +641,18 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
           break;
 
         case 'share':
-          // Handle share functionality
           try {
             await Share.share({
               message: `Check out this post: ${postData.caption || 'Amazing content!'}`,
               title: 'Shared from OutfitBuddy'
             });
             
-            // Create share notification
             console.log('Creating share notification');
             await addDoc(collection(db, 'notifications'), {
               type: 'share',
               fromUser: userId,
               fromUserName: userData.username || 'Anonymous',
-              fromUserProfilePic: userData.profilePicture || null,
+              fromUserProfilePic: userData.profilePhoto || null,
               toUser: postData.userId,
               postId: postId,
               postImage: postData.imageUrls?.[0] || null,
@@ -625,36 +667,46 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
 
         case 'bookmarks':
           const newBookmarkState = !bookmarks[postId];
-      setBookmarks(prev => ({
-        ...prev,
+          setBookmarks(prev => ({
+            ...prev,
             [postId]: newBookmarkState
           }));
 
+          const currentSavedPosts = userData.savedPosts || [];
+          const savedPostsDates = userData.savedPostsDates || {};
+          
           if (newBookmarkState) {
-            console.log('Creating bookmark notification');
-            await addDoc(collection(db, 'notifications'), {
-              type: 'bookmark',
-              fromUser: userId,
-              fromUserName: userData.username || 'Anonymous',
-              fromUserProfilePic: userData.profilePicture || null,
-              toUser: postData.userId,
-              postId: postId,
-              postImage: postData.imageUrls?.[0] || null,
-              createdAt: serverTimestamp(),
-              read: false
+            const updatedSavedPosts = [...currentSavedPosts, postId];
+            const updatedSavedPostsDates = {
+              ...savedPostsDates,
+              [postId]: Date.now()
+            };
+            
+            await updateDoc(userRef, {
+              savedPosts: updatedSavedPosts,
+              savedPostsDates: updatedSavedPostsDates,
+              bookmarks: newBookmarkState ? [...(Array.isArray(userData.bookmarks) ? userData.bookmarks : []), postId] : (Array.isArray(userData.bookmarks) ? userData.bookmarks : []).filter(id => id !== postId)
             });
-            console.log('Bookmark notification created successfully');
-          }
 
-          await updateDoc(userRef, {
-            bookmarks: newBookmarkState ? [...(userData.bookmarks || []), postId] : (userData.bookmarks || []).filter(id => id !== postId)
-          });
+            console.log('Post saved successfully');
+          } else {
+            const updatedSavedPosts = currentSavedPosts.filter(id => id !== postId);
+            const updatedSavedPostsDates = { ...savedPostsDates };
+            delete updatedSavedPostsDates[postId];
+            
+            await updateDoc(userRef, {
+              savedPosts: updatedSavedPosts,
+              savedPostsDates: updatedSavedPostsDates,
+              bookmarks: newBookmarkState ? [...(Array.isArray(userData.bookmarks) ? userData.bookmarks : []), postId] : (Array.isArray(userData.bookmarks) ? userData.bookmarks : []).filter(id => id !== postId)
+            });
+
+            console.log('Post removed from saved posts');
+          }
           break;
       }
     } catch (error) {
       console.error('Error in handleAction:', error);
       
-      // Provide specific error messages based on error type
       if (error.code === 'permission-denied') {
         Alert.alert(
           'Permission Error', 
@@ -811,8 +863,7 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     }
   };
 
-  // Enhanced option button handlers
-  const handleOption1Press = async (post) => {
+  const handleOption1Press = useCallback(async (post) => {
     console.log('handleOption1Press called for post:', post.id);
     
     if (!auth.currentUser) {
@@ -821,7 +872,15 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
       return;
     }
 
-    // Test Firebase connection first
+    const postId = post.id;
+    
+    if (processingOptions[postId]) {
+      console.log('Option processing already in progress for post:', postId);
+      return;
+    }
+    
+    setProcessingOptions(prev => ({ ...prev, [postId]: true }));
+
     const firebaseWorking = await testFirebaseConnection();
     if (!firebaseWorking) {
       Alert.alert(
@@ -829,28 +888,32 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         'Unable to connect to the server. Please check your internet connection and try again.',
         [{ text: 'OK' }]
       );
+      setProcessingOptions(prev => {
+        const newState = { ...prev };
+        delete newState[postId];
+        return newState;
+      });
       return;
     }
 
-    const postId = post.id;
     const userId = auth.currentUser.uid;
     console.log('Processing option1 selection for post:', postId, 'by user:', userId);
     
-    // Check if user already selected option1 and wants to deselect
     const currentSelection = selectedOptions[postId];
     console.log('Current selection for this post:', currentSelection);
+    console.log('All selectedOptions state:', selectedOptions);
     
     if (currentSelection === 'option1') {
       console.log('User wants to deselect option1');
-      // Deselect option1
+      console.log('Before deselection - selectedOptions:', selectedOptions);
       setSelectedOptions(prev => {
         const newSelections = { ...prev };
         delete newSelections[postId];
+        console.log('After deselection - new selectedOptions:', newSelections);
         return newSelections;
       });
       
       try {
-        // Get current post data first to calculate new counts
         const postRef = doc(db, 'posts', postId);
         const postDoc = await getDoc(postRef);
         
@@ -859,7 +922,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
           const currentOption1Count = postData.option1Count || 0;
           const currentOption1SelectedBy = postData.option1SelectedBy || [];
           
-          // Remove user from selectedBy array
           const updatedSelectedBy = currentOption1SelectedBy.filter(id => id !== userId);
           
           await setDoc(postRef, {
@@ -870,63 +932,47 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         } else {
           console.log('Post not found, updating local state only');
         }
+        setProcessingOptions(prev => {
+          const newState = { ...prev };
+          delete newState[postId];
+          return newState;
+        });
         return;
       } catch (error) {
         console.error('Error deselecting option 1:', error);
-        // If the fields don't exist, just update local state
         console.log('Fields may not exist, updating local state only');
+        setProcessingOptions(prev => {
+          const newState = { ...prev };
+          delete newState[postId];
+          return newState;
+        });
         return;
       }
     }
     
-    // If user already selected option2, deselect it first
-    if (currentSelection === 'option2') {
-      console.log('User switching from option2 to option1');
-      // Remove from option2
-      try {
-        const postRef = doc(db, 'posts', postId);
-        const postDoc = await getDoc(postRef);
-        
-        if (postDoc.exists()) {
-          const postData = postDoc.data();
-          const currentOption2Count = postData.option2Count || 0;
-          const currentOption2SelectedBy = postData.option2SelectedBy || [];
-          
-          // Remove user from option2
-          const updatedOption2SelectedBy = currentOption2SelectedBy.filter(id => id !== userId);
-          
-          await setDoc(postRef, {
-            option2Count: Math.max(0, currentOption2Count - 1),
-            option2SelectedBy: updatedOption2SelectedBy
-          }, { merge: true });
-          console.log('Successfully removed from option2');
-        }
-      } catch (error) {
-        console.error('Error removing from option2:', error);
-        // Continue anyway, the user can still select option1
-      }
-    }
-    
-    // Update local state for visual feedback
     setSelectedOptions(prev => {
       const newState = { ...prev, [postId]: 'option1' };
       console.log('Setting selectedOptions for option1:', newState);
       return newState;
     });
 
-    // Add animation feedback
+    let databaseUpdates = {};
+    const postRef = doc(db, 'posts', postId);
+    
+    if (currentSelection === 'option2') {
+      console.log('User switching from option2 to option1');
+    }
+
     setOptionAnimations(prev => ({
       ...prev,
       [postId]: { option1: true }
     }));
 
-    // Add pulse animation
     setPulseAnimations(prev => ({
       ...prev,
       [postId]: { option1: true }
     }));
 
-    // Reset animation after delay
     setTimeout(() => {
       setOptionAnimations(prev => ({
         ...prev,
@@ -940,7 +986,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
 
     try {
       console.log('Sending notification for option1 selection');
-      // Send notification to post creator
       const userDoc = await getDoc(doc(db, 'users', userId));
       const userData = userDoc.data();
       console.log('User data retrieved:', userData?.username);
@@ -949,7 +994,7 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         type: 'option_selected',
         fromUser: userId,
         fromUserName: userData?.username || 'Anonymous',
-        fromUserProfilePic: userData?.profilePicture || null,
+        fromUserProfilePic: userData?.profilePhoto || null,
         toUser: post.userId,
         postId: postId,
         postImage: post.imageUrls?.[0] || null,
@@ -961,35 +1006,30 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
       console.log('Notification created successfully');
 
       console.log('Updating post with option1 selection');
-      // Update post with option selection count - use setDoc with merge to ensure fields exist
       try {
-        // Get current post data first to calculate new counts
-        const postRef = doc(db, 'posts', postId);
         const postDoc = await getDoc(postRef);
+        const postData = postDoc.exists() ? postDoc.data() : {};
         
-        if (postDoc.exists()) {
-          const postData = postDoc.data();
-          const currentOption1Count = postData.option1Count || 0;
-          const currentOption1SelectedBy = postData.option1SelectedBy || [];
-          
-          await setDoc(postRef, {
-            option1Count: currentOption1Count + 1,
-            option1SelectedBy: [...currentOption1SelectedBy, userId]
-          }, { merge: true });
-          console.log('Post updated successfully with option1');
-        } else {
-          // Post doesn't exist, create it with option1
-          await setDoc(postRef, {
-            option1Count: 1,
-            option1SelectedBy: [userId],
-            option2Count: 0,
-            option2SelectedBy: []
-          }, { merge: true });
-          console.log('Post created successfully with option1');
+        const currentOption1Count = postData.option1Count || 0;
+        const currentOption1SelectedBy = Array.isArray(postData.option1SelectedBy) ? postData.option1SelectedBy : [];
+        const currentOption2Count = postData.option2Count || 0;
+        const currentOption2SelectedBy = Array.isArray(postData.option2SelectedBy) ? postData.option2SelectedBy : [];
+        
+        const updates = {
+          option1Count: currentOption1Count + 1,
+          option1SelectedBy: [...currentOption1SelectedBy, userId]
+        };
+        
+        if (currentSelection === 'option2') {
+          updates.option2Count = Math.max(0, currentOption2Count - 1);
+          updates.option2SelectedBy = currentOption2SelectedBy.filter(id => id !== userId);
         }
+        
+        await setDoc(postRef, updates, { merge: true });
+        console.log('Post updated successfully with option1');
     } catch (error) {
         console.error('Error updating post with option1:', error);
-        throw error; // Re-throw to be caught by outer catch
+        throw error; 
       }
 
       console.log('Option 1 selected successfully');
@@ -998,22 +1038,18 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
       console.error('Error code:', error.code);
       console.error('Error message:', error.message);
       
-      // If it's a permission error, use local fallback
       if (error.code === 'permission-denied') {
         console.log('Permission denied, using local fallback for option1');
-        // Revert local state change
         setSelectedOptions(prev => {
           const newSelections = { ...prev };
           delete newSelections[postId];
           return newSelections;
         });
         
-        // Use local fallback instead
         handleOptionFallback(postId, 'option1');
         return;
       }
       
-      // Provide more specific error information for other errors
       if (error.code === 'unauthenticated') {
         Alert.alert(
           'Authentication Required', 
@@ -1028,39 +1064,71 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         );
       }
       
-      // Revert local state change on error
       setSelectedOptions(prev => {
         const newSelections = { ...prev };
         delete newSelections[postId];
         return newSelections;
       });
+    } finally {
+      setProcessingOptions(prev => {
+        const newState = { ...prev };
+        delete newState[postId];
+        return newState;
+      });
     }
-  };
+  }, [selectedOptions, setSelectedOptions, setOptionAnimations, setPulseAnimations, auth.currentUser, testFirebaseConnection, processingOptions]);
 
-  const handleOption2Press = async (post) => {
+  const handleOption2Press = useCallback(async (post) => {
+    console.log('handleOption2Press called for post:', post.id);
+    
     if (!auth.currentUser) {
+      console.log('No authenticated user');
       Alert.alert('Sign in required', 'Please sign in to interact with posts');
       return;
     }
 
     const postId = post.id;
-    const userId = auth.currentUser.uid;
     
-    // Check if user already selected option2 and wants to deselect
+    if (processingOptions[postId]) {
+      console.log('Option processing already in progress for post:', postId);
+      return;
+    }
+    
+    setProcessingOptions(prev => ({ ...prev, [postId]: true }));
+
+    const firebaseWorking = await testFirebaseConnection();
+    if (!firebaseWorking) {
+      Alert.alert(
+        'Connection Error', 
+        'Unable to connect to the server. Please check your internet connection and try again.',
+        [{ text: 'OK' }]
+      );
+      setProcessingOptions(prev => {
+        const newState = { ...prev };
+        delete newState[postId];
+        return newState;
+      });
+      return;
+    }
+
+    const userId = auth.currentUser.uid;
+    console.log('Processing option2 selection for post:', postId, 'by user:', userId);
+    
     const currentSelection = selectedOptions[postId];
     console.log('Current selection for this post:', currentSelection);
+    console.log('All selectedOptions state:', selectedOptions);
     
     if (currentSelection === 'option2') {
       console.log('User wants to deselect option2');
-      // Deselect option2
+      console.log('Before deselection - selectedOptions:', selectedOptions);
       setSelectedOptions(prev => {
         const newSelections = { ...prev };
         delete newSelections[postId];
+        console.log('After deselection - new selectedOptions:', newSelections);
         return newSelections;
       });
       
       try {
-        // Get current post data first to calculate new counts
         const postRef = doc(db, 'posts', postId);
         const postDoc = await getDoc(postRef);
         
@@ -1069,7 +1137,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
           const currentOption2Count = postData.option2Count || 0;
           const currentOption2SelectedBy = postData.option2SelectedBy || [];
           
-          // Remove user from selectedBy array
           const updatedSelectedBy = currentOption2SelectedBy.filter(id => id !== userId);
           
           await setDoc(postRef, {
@@ -1080,63 +1147,46 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         } else {
           console.log('Post not found, updating local state only');
         }
+        setProcessingOptions(prev => {
+          const newState = { ...prev };
+          delete newState[postId];
+          return newState;
+        });
         return;
       } catch (error) {
         console.error('Error deselecting option 2:', error);
-        // If the fields don't exist, just update local state
         console.log('Fields may not exist, updating local state only');
+        setProcessingOptions(prev => {
+          const newState = { ...prev };
+          delete newState[postId];
+          return newState;
+        });
         return;
       }
     }
     
-    // If user already selected option1, deselect it first
-    if (currentSelection === 'option1') {
-      console.log('User switching from option1 to option2');
-      // Remove from option1
-      try {
-        const postRef = doc(db, 'posts', postId);
-        const postDoc = await getDoc(postRef);
-        
-        if (postDoc.exists()) {
-          const postData = postDoc.data();
-          const currentOption1Count = postData.option1Count || 0;
-          const currentOption1SelectedBy = postData.option1SelectedBy || [];
-          
-          // Remove user from option1
-          const updatedOption1SelectedBy = currentOption1SelectedBy.filter(id => id !== userId);
-          
-          await setDoc(postRef, {
-            option1Count: Math.max(0, currentOption1Count - 1),
-            option1SelectedBy: updatedOption1SelectedBy
-          }, { merge: true });
-          console.log('Successfully removed from option1');
-        }
-      } catch (error) {
-        console.error('Error removing from option1:', error);
-        // Continue anyway, the user can still select option2
-      }
-    }
-    
-    // Update local state for visual feedback
     setSelectedOptions(prev => {
       const newState = { ...prev, [postId]: 'option2' };
       console.log('Setting selectedOptions for option2:', newState);
       return newState;
     });
 
-    // Add animation feedback
+    const postRef = doc(db, 'posts', postId);
+    
+    if (currentSelection === 'option1') {
+      console.log('User switching from option1 to option2');
+    }
+
     setOptionAnimations(prev => ({
       ...prev,
       [postId]: { option2: true }
     }));
 
-    // Add pulse animation
     setPulseAnimations(prev => ({
       ...prev,
       [postId]: { option2: true }
     }));
 
-    // Reset animation after delay
     setTimeout(() => {
       setOptionAnimations(prev => ({
         ...prev,
@@ -1149,7 +1199,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     }, 200);
 
     try {
-      // Send notification to post creator
       const userDoc = await getDoc(doc(db, 'users', userId));
       const userData = userDoc.data();
 
@@ -1157,7 +1206,7 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         type: 'option_selected',
         fromUser: userId,
         fromUserName: userData?.username || 'Anonymous',
-        fromUserProfilePic: userData?.profilePicture || null,
+        fromUserProfilePic: userData?.profilePhoto || null,
         toUser: post.userId,
         postId: postId,
         postImage: post.imageUrls?.[0] || null,
@@ -1167,35 +1216,30 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         read: false
       });
 
-      // Update post with option selection count - use setDoc with merge to ensure fields exist
       try {
-        // Get current post data first to calculate new counts
-        const postRef = doc(db, 'posts', postId);
         const postDoc = await getDoc(postRef);
+        const postData = postDoc.exists() ? postDoc.data() : {};
         
-        if (postDoc.exists()) {
-          const postData = postDoc.data();
-          const currentOption2Count = postData.option2Count || 0;
-          const currentOption2SelectedBy = postData.option2SelectedBy || [];
-          
-          await setDoc(postRef, {
-            option2Count: currentOption2Count + 1,
-            option2SelectedBy: [...currentOption2SelectedBy, userId]
-          }, { merge: true });
-          console.log('Post updated successfully with option2');
-        } else {
-          // Post doesn't exist, create it with option2
-          await setDoc(postRef, {
-            option1Count: 0,
-            option1SelectedBy: [],
-            option2Count: 1,
-            option2SelectedBy: [userId]
-          }, { merge: true });
-          console.log('Post created successfully with option2');
+        const currentOption1Count = postData.option1Count || 0;
+        const currentOption1SelectedBy = Array.isArray(postData.option1SelectedBy) ? postData.option1SelectedBy : [];
+        const currentOption2Count = postData.option2Count || 0;
+        const currentOption2SelectedBy = Array.isArray(postData.option2SelectedBy) ? postData.option2SelectedBy : [];
+        
+        const updates = {
+          option2Count: currentOption2Count + 1,
+          option2SelectedBy: [...currentOption2SelectedBy, userId]
+        };
+        
+        if (currentSelection === 'option1') {
+          updates.option1Count = Math.max(0, currentOption1Count - 1);
+          updates.option1SelectedBy = currentOption1SelectedBy.filter(id => id !== userId);
         }
+        
+        await setDoc(postRef, updates, { merge: true });
+        console.log('Post updated successfully with option2');
       } catch (error) {
         console.error('Error updating post with option2:', error);
-        throw error; // Re-throw to be caught by outer catch
+        throw error; 
       }
 
       console.log('Option 2 selected successfully');
@@ -1204,22 +1248,18 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
       console.error('Error code:', error.code);
       console.error('Error message:', error.message);
       
-      // If it's a permission error, use local fallback
       if (error.code === 'permission-denied') {
         console.log('Permission denied, using local fallback for option2');
-        // Revert local state change
         setSelectedOptions(prev => {
           const newSelections = { ...prev };
           delete newSelections[postId];
           return newSelections;
         });
         
-        // Use local fallback instead
         handleOptionFallback(postId, 'option2');
         return;
       }
       
-      // Provide more specific error information for other errors
       if (error.code === 'unauthenticated') {
         Alert.alert(
           'Authentication Required', 
@@ -1234,14 +1274,19 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
         );
       }
       
-      // Revert local state change on error
       setSelectedOptions(prev => {
         const newSelections = { ...prev };
         delete newSelections[postId];
         return newSelections;
       });
+    } finally {
+      setProcessingOptions(prev => {
+        const newState = { ...prev };
+        delete newState[postId];
+        return newState;
+      });
     }
-  };
+  }, [selectedOptions, setSelectedOptions, setOptionAnimations, setPulseAnimations, auth.currentUser, testFirebaseConnection, processingOptions]);
 
   const renderStars = (rating) => {
     const stars = [];
@@ -1260,7 +1305,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
   };
 
   const renderPost = useCallback((post, index) => {
-    // Get the current header state for this post
     const currentHeaderState = showHeaders[post.id];
     if (!post) {
       console.log('No post to render');
@@ -1369,47 +1413,69 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
                     <Text style={styles.linkLabel}>{link.label}</Text>
                   </TouchableOpacity>
               ))}
-
-              {post.imageUrls.length > 1 && (
-                <View style={styles.optionsContainer}>
-                  <TouchableOpacity 
-                    style={[
-                      styles.optionButton,
-                      selectedOptions[post.id] === 'option1' && styles.optionButtonSelected,
-                      optionAnimations[post.id]?.option1 && styles.optionButtonPressed,
-                      pulseAnimations[post.id]?.option1 && styles.optionButtonPulse
-                    ]}
-                    onPress={() => handleOption1Press(post)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[
-                      styles.optionButtonText,
-                      selectedOptions[post.id] === 'option1' && styles.optionButtonTextSelected
-                    ]}>
-                      {selectedOptions[post.id] === 'option1' ? '✓ OPTION 1' : 'OPTION 1'}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
-                    style={[
-                      styles.optionButton,
-                      selectedOptions[post.id] === 'option2' && styles.optionButtonSelected,
-                      optionAnimations[post.id]?.option2 && styles.optionButtonPressed,
-                      pulseAnimations[post.id]?.option2 && styles.optionButtonPulse
-                    ]}
-                    onPress={() => handleOption2Press(post)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[
-                      styles.optionButtonText,
-                      selectedOptions[post.id] === 'option2' && styles.optionButtonTextSelected
-                    ]}>
-                      {selectedOptions[post.id] === 'option2' ? '✓ OPTION 2' : 'OPTION 2'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              )}
             </View>
           </TouchableWithoutFeedback>
+
+          {post.imageUrls.length > 1 && (
+            <View style={styles.optionsContainer}>
+              <Pressable 
+                style={({ pressed }) => [
+                  styles.optionButton,
+                  selectedOptions[post.id] === 'option1' && styles.optionButtonSelected,
+                  optionAnimations[post.id]?.option1 && styles.optionButtonPressed,
+                  pulseAnimations[post.id]?.option1 && styles.optionButtonPulse,
+                  pressed && styles.optionButtonPressed,
+                  processingOptions[post.id] && styles.optionButtonDisabled
+                ]}
+                onPress={() => {
+                  if (processingOptions[post.id]) {
+                    console.log('Option 1 button is processing, ignoring press');
+                    return;
+                  }
+                  console.log('Option 1 button pressed for post:', post.id);
+                  console.log('Current selectedOptions state:', selectedOptions);
+                  console.log('Current selection for this post:', selectedOptions[post.id]);
+                  handleOption1Press(post);
+                }}
+                disabled={processingOptions[post.id]}
+              >
+                <Text style={[
+                  styles.optionButtonText,
+                  selectedOptions[post.id] === 'option1' && styles.optionButtonTextSelected
+                ]}>
+                  {selectedOptions[post.id] === 'option1' ? '✓ OPTION 1' : 'OPTION 1'}
+                </Text>
+              </Pressable>
+              <Pressable 
+                style={({ pressed }) => [
+                  styles.optionButton,
+                  selectedOptions[post.id] === 'option2' && styles.optionButtonSelected,
+                  optionAnimations[post.id]?.option2 && styles.optionButtonPressed,
+                  pulseAnimations[post.id]?.option2 && styles.optionButtonPulse,
+                  pressed && styles.optionButtonPressed,
+                  processingOptions[post.id] && styles.optionButtonDisabled
+                ]}
+                onPress={() => {
+                  if (processingOptions[post.id]) {
+                    console.log('Option 2 button is processing, ignoring press');
+                    return;
+                  }
+                  console.log('Option 2 button pressed for post:', post.id);
+                  console.log('Current selectedOptions state:', selectedOptions);
+                  console.log('Current selection for this post:', selectedOptions[post.id]);
+                  handleOption2Press(post);
+                }}
+                disabled={processingOptions[post.id]}
+              >
+                <Text style={[
+                  styles.optionButtonText,
+                  selectedOptions[post.id] === 'option2' && styles.optionButtonTextSelected
+                ]}>
+                  {selectedOptions[post.id] === 'option2' ? '✓ OPTION 2' : 'OPTION 2'}
+                </Text>
+              </Pressable>
+            </View>
+          )}
           
           <View style={styles.footerContainer}>
             <View style={styles.actionContainer}>
@@ -1476,6 +1542,9 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
     scaleAnim, 
     currentImageIndices, 
     selectedOptions, 
+    optionAnimations,
+    pulseAnimations,
+    processingOptions,
     showHeaders, 
     showLinksForPost, 
     toggleLinksVisibility,
@@ -1524,7 +1593,6 @@ const CARD_TOP_MARGIN = screenHeight * 0.02;
                     navigation.push('Upload');
                   } catch (error) {
                     console.error('Navigation error:', error);
-                    // Fallback to navigate
                     navigation.navigate('Upload');
                   }
                 }}
@@ -1691,11 +1759,12 @@ const styles = StyleSheet.create({
   },
   optionButton: {
     backgroundColor: '#333',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     borderRadius: 16,
     marginHorizontal: 4,
-    minWidth: 65,
+    minWidth: 80,
+    minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -1705,7 +1774,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 3.84,
-    elevation: 5,
+    elevation: 10,
+    zIndex: 1001,
   },
   optionButtonText: {
     color: 'white',
@@ -1733,6 +1803,10 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.1 }],
     backgroundColor: '#8B6B6B',
     shadowOpacity: 0.8,
+  },
+  optionButtonDisabled: {
+    opacity: 0.5,
+    backgroundColor: '#555',
   },
   linkIcon: {
     position: 'absolute',
@@ -1792,6 +1866,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
     gap: 10,
     padding: 10,
+    zIndex: 1000,
+    elevation: 1000,
   },
   postsContainer: {
     flex: 1,

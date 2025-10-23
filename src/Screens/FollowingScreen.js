@@ -14,7 +14,6 @@ const FollowingScreen = () => {
   const [loading, setLoading] = useState(true);
   const [userData, setUserData] = useState(null);
 
-  // Known user mappings for when we can't read user documents due to permissions
   const knownUsers = {
     'y3KVzHQHdpY62ayhYG6E1zDGb102': { username: 'test', fullName: 'Test User' },
     'tMcPTNgCfaPTBBtLkKtSbTC2': { username: 'cjones', fullName: 'C Jones' },
@@ -30,17 +29,14 @@ const FollowingScreen = () => {
     try {
       setLoading(true);
       
-      // Get user data to find following
       const userDoc = await getDoc(doc(db, 'users', userId));
       if (userDoc.exists()) {
         const userData = userDoc.data();
         setUserData(userData);
         
-        // Load real following users from the user's following array
         if (userData.following && userData.following.length > 0) {
           console.log('Loading following for user:', userId, 'Following count:', userData.following.length);
           
-          // Fetch each following user's data
           const followingData = [];
           for (const followingId of userData.following) {
             try {
@@ -52,15 +48,13 @@ const FollowingScreen = () => {
                   username: followingUserData.username || 'user',
                   fullName: followingUserData.fullName || 'User',
                   profilePhoto: followingUserData.profilePhoto || null,
-                  isFollowing: true // These are people the user is following
+                  isFollowing: true 
                 });
               }
             } catch (error) {
               console.error('Error fetching following user data for ID:', followingId, error);
               
-              // Fallback: Create basic user data from ID when permissions fail
               if (error.code === 'permission-denied') {
-                // Check if we have known user data for this ID
                 if (knownUsers[followingId]) {
                   const knownUser = knownUsers[followingId];
                   followingData.push({
@@ -73,7 +67,6 @@ const FollowingScreen = () => {
                   });
                   console.log('Added known user data for ID:', followingId, 'Username:', knownUser.username);
                 } else {
-                  // Create a generic username from the ID
                   const shortId = followingId.slice(0, 6);
                   const friendlyUsername = `user_${shortId}`;
                   const friendlyName = `User ${shortId}`;
@@ -120,17 +113,14 @@ const FollowingScreen = () => {
       const currentUserRef = doc(db, 'users', auth.currentUser.uid);
       const targetUserRef = doc(db, 'users', followingId);
       
-      // Remove from following list
       await setDoc(currentUserRef, {
         following: arrayRemove(followingId)
       }, { merge: true });
       
-      // Remove from target user's followers
       await setDoc(targetUserRef, {
         followers: arrayRemove(auth.currentUser.uid)
       }, { merge: true });
       
-      // Update local state
       setFollowing(prev => prev.filter(user => user.id !== followingId));
       
       console.log('Unfollowed user:', followingId);
@@ -141,8 +131,18 @@ const FollowingScreen = () => {
   };
 
   const handleUserPress = (user) => {
-    // Navigate back to main tabs since ProfileScreen is in the tab navigator
-    navigation.navigate('MainTabs');
+    console.log('FollowingScreen - User pressed:', user);
+    console.log('FollowingScreen - Navigating to UserProfile with params:', {
+      userId: user.id,
+      username: user.username,
+      fullName: user.fullName
+    });
+    
+    navigation.navigate('UserProfile', {
+      userId: user.id,
+      username: user.username,
+      fullName: user.fullName
+    });
   };
 
   const renderFollowing = ({ item }) => (

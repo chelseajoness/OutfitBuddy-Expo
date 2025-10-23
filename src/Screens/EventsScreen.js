@@ -17,10 +17,8 @@ import { AntDesign, Feather, Ionicons } from '@expo/vector-icons';
 import EventItem from '../components/EventItem';
 import { useNavigation } from '@react-navigation/native';
 
-// Ticketmaster API Key
 const TICKETMASTER_API_KEY = 'f0GvvuYFGqawykUKBMagTvW3ZTmW1EiE';
 
-// Import team logos
 import alabama from '../assets/teamLogos/alabama.png';
 import arizona from '../assets/teamLogos/arizona.png';
 import arizonastate from '../assets/teamLogos/arizonastate.png';
@@ -89,7 +87,6 @@ import washingtonstate from '../assets/teamLogos/washingtonstate.png';
 import westvirginia from '../assets/teamLogos/westvirginia.png';
 import wisconsin from '../assets/teamLogos/wisconsin.png';
 
-// Sun Belt Conference team logos
 import appstate from '../assets/teamLogos/appstate.png';
 import arkansasstate from '../assets/teamLogos/arkansasstate.png';
 import coastalcarolina from '../assets/teamLogos/coastalcarolina.png';
@@ -105,12 +102,10 @@ import usm from '../assets/teamLogos/usm.png';
 import texasstate from '../assets/teamLogos/texasstate.png';
 import troy from '../assets/teamLogos/troy.png';
 
-// Import event photos
 import coachellaPhoto from '../assets/beach photo.avif';
 import concertPhoto from '../assets/instagramphoto.jpg';
 import sportsPhoto from '../assets/anna-pelzer-image.jpg';
 
-// Team logo mapping
 const teamLogos = {
   alabama, arizona, arizonastate, arkansas, auburn, baylor, bostoncollege, byu,
   california, cincinnati, clemson, colorado, duke, florida, floridastate, georgia,
@@ -121,15 +116,12 @@ const teamLogos = {
   southcarolina, stanford, syracuse, tcu, tennessee, texasam, texaslonghorns,
   texastech, ucf, ucla, usc, utah, vanderbilt, virginia, virginiatech, wakeforest,
   washington, washingtonstate, westvirginia, wisconsin,
-  // Sun Belt Conference teams
   appstate, arkansasstate, coastalcarolina, georgiasouthern, georgiastate,
   jmu, rajuncajuns, ulm, marshall, odu, southalabama,
   usm, texasstate, troy
 };
 
-// Major events will be fetched from Ticketmaster
 
-// Add these category definitions at the top of your component
 const occasionCategories = [
   {
     season: 'Spring',
@@ -169,7 +161,6 @@ const occasionCategories = [
   }
 ];
 
-// Add this new category definition after occasionCategories
 const collegeFootballConferences = [
   {
     conference: 'SEC',
@@ -300,8 +291,8 @@ export default function EventsScreen() {
 
   useEffect(() => {
     loadEvents();
-    fetchWeekEvents(); // Fetch events for next 7 days
-    loadCustomTeams(); // Load custom teams
+    fetchWeekEvents(); 
+    loadCustomTeams(); 
   }, []);
 
   const loadEvents = async () => {
@@ -328,19 +319,16 @@ export default function EventsScreen() {
   };
 
   const handleEventPress = (event) => {
-    // Navigate to EventDetailsScreen with event data
-    // Remove dateObject to avoid serialization issues
     const { dateObject, ...eventData } = event;
     navigation.navigate('EventDetails', { 
       event: eventData,
       eventId: event.id,
-      isTicketmasterEvent: 'true' // Mark as Ticketmaster event
+      isTicketmasterEvent: 'true' 
     });
   };
 
   const handleOccasionPress = (occasion) => {
     console.log('Occasion pressed:', occasion.title);
-    // Navigate to OccasionPostsScreen with occasion data
     navigation.navigate('OccasionPosts', { 
       categoryId: occasion.id,
       title: occasion.title,
@@ -350,7 +338,6 @@ export default function EventsScreen() {
 
   const handleTeamPress = (team) => {
     console.log('Team pressed:', team.title);
-    // Navigate to TeamPostsScreen with team data
     navigation.navigate('TeamPosts', { 
       teamId: team.id,
       title: team.title,
@@ -388,16 +375,14 @@ export default function EventsScreen() {
   };
 
   const handleSearch = () => {
-    // Search through major events, occasions, and teams
     if (!searchQuery.trim()) {
       clearSearch();
-      return; // Don't search if query is empty
+      return; 
     }
     
     const query = searchQuery.toLowerCase().trim();
     setIsSearching(true);
     
-    // Search through major events
     const filteredMajorEvents = majorEvents.filter(event => 
       event.title.toLowerCase().includes(query) ||
       event.venue.toLowerCase().includes(query) ||
@@ -405,7 +390,6 @@ export default function EventsScreen() {
       event.type.toLowerCase().includes(query)
     );
     
-    // Search through occasions
     const filteredOccasions = occasionCategories.flatMap(season => 
       season.categories.filter(occasion => 
         occasion.title.toLowerCase().includes(query) ||
@@ -413,7 +397,6 @@ export default function EventsScreen() {
       )
     );
     
-    // Search through teams
     const filteredTeams = collegeFootballConferences.flatMap(conference => 
       conference.teams.filter(team => 
         team.title.toLowerCase().includes(query) ||
@@ -421,13 +404,11 @@ export default function EventsScreen() {
       )
     );
     
-    // Also search through custom teams
     const filteredCustomTeams = customTeams.filter(team => 
       team.title.toLowerCase().includes(query) ||
       team.type.toLowerCase().includes(query)
     );
     
-    // Set filtered results
     setFilteredMajorEvents(filteredMajorEvents);
     setFilteredOccasions(filteredOccasions);
     setFilteredTeams([...filteredTeams, ...filteredCustomTeams]);
@@ -448,11 +429,9 @@ export default function EventsScreen() {
     setIsSearching(false);
   };
 
-  // Function to fetch events for the next 7 days from Ticketmaster
   const fetchWeekEvents = async () => {
     try {
       setMajorEventsLoading(true);
-      // Get current date and date 7 days from now
       const startDateTime = new Date().toISOString().split('T')[0] + 'T00:00:00Z';
       const endDateTime = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] + 'T23:59:59Z';
       
@@ -460,7 +439,7 @@ export default function EventsScreen() {
       let page = 0;
       let hasMoreEvents = true;
 
-      while (hasMoreEvents && page < 2) { // Fetch up to 200 events (2 pages of 100) for 7 days
+      while (hasMoreEvents && page < 2) { 
         const response = await fetch(
           `https://app.ticketmaster.com/discovery/v2/events.json?` +
           `countryCode=US&` +
@@ -477,7 +456,7 @@ export default function EventsScreen() {
         
         if (data._embedded && data._embedded.events && Array.isArray(data._embedded.events)) {
           const formattedEvents = data._embedded.events
-            .filter(event => event && event.name && event._embedded?.venues?.[0]) // Filter out invalid events
+            .filter(event => event && event.name && event._embedded?.venues?.[0]) 
             .map(event => {
               try {
               let eventType = 'Concert';
@@ -490,7 +469,6 @@ export default function EventsScreen() {
               const genre = event.classifications?.[0]?.genre?.name || 'Other';
               const subGenre = event.classifications?.[0]?.subGenre?.name;
 
-            // Safely extract venue data with null checks
             const venue = event._embedded?.venues?.[0];
             const venueName = venue?.name || 'Venue TBA';
             const city = venue?.city?.name || 'City TBA';
@@ -529,10 +507,10 @@ export default function EventsScreen() {
             };
               } catch (eventError) {
                 console.error('Error processing event:', eventError, event);
-                return null; // Skip this event if there's an error
+                return null; 
               }
                       })
-            .filter(event => event !== null); // Remove any events that had processing errors
+            .filter(event => event !== null); 
             
             allEvents = [...allEvents, ...formattedEvents];
           hasMoreEvents = data.page.totalPages > page + 1;
@@ -542,19 +520,16 @@ export default function EventsScreen() {
         }
       }
 
-      // Sort events by date (closest first)
       const sortedEvents = allEvents.sort((a, b) => {
-        // Use the stored date objects for accurate sorting
         if (!a.dateObject && !b.dateObject) return 0;
-        if (!a.dateObject) return 1; // Events without dates go to the end
+        if (!a.dateObject) return 1; 
         if (!b.dateObject) return -1;
-        return a.dateObject - b.dateObject; // Ascending order (earliest first)
+        return a.dateObject - b.dateObject; 
       });
       
       setMajorEvents(sortedEvents);
     } catch (error) {
       console.error('Error fetching month events:', error);
-      // Fallback to some default events if API fails
       setMajorEvents([
         { id: '1', title: 'Local Concert', date: 'This Week', type: 'Concert', imageUrl: 'https://via.placeholder.com/300x200?text=Concert' },
         { id: '2', title: 'Weekend Festival', date: 'This Weekend', type: 'Festival', imageUrl: 'https://via.placeholder.com/300x200?text=Festival' },

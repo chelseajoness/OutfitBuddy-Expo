@@ -27,7 +27,7 @@ const EventDetailsScreen = () => {
     const fetchEvent = async () => {
       try {
         if (isTicketmasterEvent === 'true') {
-          // eventParam is already an object, no need to parse
+          
           setEvent(eventParam);
         } else {
           const eventDoc = await getDoc(doc(db, 'events', eventId));
@@ -116,7 +116,7 @@ const EventDetailsScreen = () => {
         <Text style={styles.type}>{event.type}</Text>
         
         {isTicketmasterEvent ? (
-          // Ticketmaster event details
+          
           <>
             <Text style={styles.location}>{`${event.venue} • ${event.city}, ${event.state}`}</Text>
             <Text style={styles.price}>{event.price}</Text>
@@ -141,7 +141,7 @@ const EventDetailsScreen = () => {
             </View>
           </>
         ) : (
-          // User-created event details
+          
           <>
             <Text style={styles.location}>{event.location}</Text>
             {event.description && (

@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-// Import only the screens we know are working
+
 import LoginScreen from './src/Screens/LoginScreen';
 import SignupScreen from './src/Screens/SignupScreen';
 import HomeScreen from './src/Screens/HomeScreen';
@@ -38,11 +38,12 @@ import UserPostsScreen from './src/Screens/UserPostsScreen';
 import UserProfileScreen from './src/Screens/UserProfileScreen';
 import AddTeamScreen from './src/Screens/AddTeamScreen';
 import LocalEventsScreen from './src/Screens/LocalEventsScreen';
+import SavedPostsScreen from './src/Screens/SavedPostsScreen';
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
 
-// Main Tab Navigator
+
 function MainTabNavigator() {
   return (
     <Tab.Navigator
@@ -88,7 +89,7 @@ function MainTabNavigator() {
   );
 }
 
-// Authentication Stack
+
 function AuthStack() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
@@ -121,6 +122,7 @@ function AuthStack() {
       <Stack.Screen name="Following" component={FollowingScreen} />
       <Stack.Screen name="UserPosts" component={UserPostsScreen} />
       <Stack.Screen name="UserProfile" component={UserProfileScreen} />
+      <Stack.Screen name="SavedPosts" component={SavedPostsScreen} />
     </Stack.Navigator>
   );
 }
